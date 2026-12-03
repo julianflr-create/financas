@@ -446,8 +446,8 @@ function renderResumo() {
         <li><span class="t">Viagem</span><span class="v">${brl(s.viagem)}</span></li>
         <li><span class="t">Empréstimos pagos</span><span class="v">${brl(s.empPago)}</span></li>
         <li><span class="t">Empréstimos recebidos</span><span class="v pos">${brl(s.empRecebido)}</span></li>
-        ${ui.month < 12 ? `<li><span class="t">Aplicação</span><span class="v">${brl(s.aportes)}</span></li>
-        <li><span class="t">Resgate</span><span class="v pos">${brl(s.resgates)}</span></li>` : ''}
+        <li><span class="t">Aplicações</span><span class="v" id="resAplic">…</span></li>
+        <li><span class="t">Resgate</span><span class="v pos" id="resResg">…</span></li>
       </ul>
       <div id="saldoBloco"><h3>Saldo do Mês</h3><p class="vazio">Calculando…</p></div>
       <p class="nota-res">Valores da última versão sincronizada${cache?.at ? ' (' + new Date(cache.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + ')' : ''}.</p>`;
@@ -462,10 +462,13 @@ async function renderSaldo() {
   const key = (cache?.etag || '') + '|' + hoje();
   if (saldoCache.key !== key) {
     await new Promise((r) => setTimeout(r, 30));
-    try { const copia = await X.Workbook.open(cache.bytes); saldoCache = { key, data: await X.plan1Saldos(copia) }; } catch (e) { el.innerHTML = `<h3>Saldo do Mês</h3><p class="vazio">${h(e.message)}</p>`; return; }
+    try { const copia = await X.Workbook.open(cache.bytes); saldoCache = { key, data: await X.plan1Linhas(copia, { saldo: 'SALDO', aplic: 'Aplicações', resg: 'Resgate' }) }; } catch (e) { el.innerHTML = `<h3>Saldo do Mês</h3><p class="vazio">${h(e.message)}</p>`; for (const id of ['#resAplic', '#resResg']) if ($(id)) $(id).textContent = '—'; return; }
   }
   if (!$('#saldoBloco')) return;
-  const lista = saldoCache.data; const atual = lista[ui.month];
+  const d = saldoCache.data; const atual = d.saldo[ui.month];
+  const ap = $('#resAplic'), rg = $('#resResg');
+  if (ap) ap.textContent = brl(d.aplic[ui.month].value);
+  if (rg) rg.textContent = brl(d.resg[ui.month].value);
   const cor = (v) => (v < 0 ? 'var(--vermelho)' : 'var(--verde)');
   el.innerHTML = `<h3>Saldo do Mês</h3>
     <div class="saldo"><span>${h(atual.label)}</span><b style="color:${cor(atual.value)}">${brl(atual.value)}</b></div>

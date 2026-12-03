@@ -631,11 +631,11 @@
   const S = { rec: 'Receitas', des: 'Despesas', car: 'Cartões', emp: 'Empréstimo', via: 'Viagem', inv: 'Investimento', plan: 'Plan1' };
   /* Grupos editáveis da aba Investimento: título na coluna "col" (Entrada) e col+1 (Saída). */
   const INV_GROUPS = [
-    { label: 'Poupança Poupex', col: 'G', titles: ['poupanca', 'poupanca poupex', 'poupex'] },
     { label: 'Poupança Ouro', col: 'G', titles: ['poupanca ouro'] },
     { label: 'BB RF LP High', col: 'G', titles: ['bb rf lp high'] },
+    { label: 'Tesouro Reserva 2036', col: 'G', titles: ['tesouro reserva 2036'] },
     { label: 'Tesouro Selic 2031', col: 'G', titles: ['tesouro selic 2031'] },
-    { label: 'Conta XP', col: 'N', titles: ['xp e clear (saldo financeiro)', 'conta xp', 'xp e clear'], fuzzy: /\bxp\b/ },
+    { label: 'Conta XP', col: 'N', titles: ['conta xp (saldo financeiro)', 'conta xp', 'xp e clear (saldo financeiro)', 'xp e clear'], fuzzy: /\bxp\b/ },
     { label: 'Criptomoedas', col: 'N', titles: ['criptomoedas'] },
     { label: 'Ações no Banco do Brasil', col: 'N', titles: ['acoes no banco do brasil'] },
   ];
@@ -1129,19 +1129,30 @@
   }
 
   /** Saldo da Plan1 (linha "SALDO") de cada mês, recalculado com os dados atuais. */
-  async function plan1Saldos(wb, today) {
+  async function plan1Saldos(wb, today) { return (await plan1Linhas(wb, { saldo: 'saldo' }, today)).saldo; }
+
+  /** Valores de linhas da Plan1 (pelo rótulo da coluna A), recalculados mês a mês.
+   *  linhas: { chave: 'rótulo' }  →  { chave: [ {i,label,value,live}, … ] } */
+  async function plan1Linhas(wb, linhas, today) {
     const sh = await wb.sheet(S.plan);
-    let row = null;
-    for (let r = 1; r <= 80; r++) if (norm(sh.text('A' + r)) === 'saldo') { row = r; break; }
-    if (!row) throw new Error('Linha SALDO não encontrada na Plan1.');
-    let calc = null, calcErr = null;
-    try { calc = await Calc.create(wb, today); } catch (e) { calcErr = e; }
+    let calc = null;
+    try { calc = await Calc.create(wb, today); } catch (e) { calc = null; }
+    const out = {};
+    for (const [k, rot] of Object.entries(linhas)) {
+      let row = null;
+      for (let r = 1; r <= 80; r++) if (norm(sh.text('A' + r)) === norm(rot)) { row = r; break; }
+      if (!row) throw new Error(`Linha "${rot}" não encontrada na Plan1.`);
+      out[k] = plan1Linha(sh, calc, row);
+    }
+    return out;
+  }
+  function plan1Linha(sh, calc, row) {
     return MONTHS.map((mo) => {
       const ref = monthCol(mo.i) + row;
       const cached = sh.num(ref);
       let value = cached, live = false;
       if (calc) {
-        try { const v = calc.value(S.plan, colNum(monthCol(mo.i)), row); if (typeof v === 'number') { value = v; live = true; } } catch (e) { calcErr = e; }
+        try { const v = calc.value(S.plan, colNum(monthCol(mo.i)), row); if (typeof v === 'number') { value = v; live = true; } } catch (e) { /* usa o valor salvo */ }
       }
       return { i: mo.i, label: mo.label, ref: S.plan + '!' + ref, value, cached, live };
     });
@@ -1153,6 +1164,6 @@
     try { return await applyEntry(wb, e, opts); } finally { wb.restore(snap); }
   }
 
-  const api = { INV_GROUPS, Calc, plan1Saldos, parseFormula, shiftFormula, tokenize, crc32, readZip, writeZip, Pkg, Workbook, Sheet, colName, colNum, parseRef, evalSimple, MONTHS, S, readModel, applyEntry, applyAll, undoEntry, monthSummary, preview, renamePerson, fmtBR, round2, norm };
+  const api = { INV_GROUPS, Calc, plan1Saldos, plan1Linhas, parseFormula, shiftFormula, tokenize, crc32, readZip, writeZip, Pkg, Workbook, Sheet, colName, colNum, parseRef, evalSimple, MONTHS, S, readModel, applyEntry, applyAll, undoEntry, monthSummary, preview, renamePerson, fmtBR, round2, norm };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.XCore = api;
 })(typeof self !== 'undefined' ? self : this);
